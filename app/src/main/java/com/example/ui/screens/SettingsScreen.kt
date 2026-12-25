@@ -20,12 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,12 +78,15 @@ fun SettingsScreen(
     onPickSafFolder: () -> Unit,
     onRescanMedia: () -> Unit,
     onClearCache: () -> Unit,
+    onSetBiometricEnabled: (Boolean) -> Unit = {},
+    onSetTransferSettings: (Int, Boolean) -> Unit = { _, _ -> },
+    showBackButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     var showAllFilesDialog by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = showBackButton, onBack = onBack)
 
     Column(
         modifier = modifier
@@ -91,11 +97,13 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = if (showBackButton) 6.dp else 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                if (showBackButton) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    }
                 }
                 Text(
                     text = strings.settingsTitle,
@@ -248,12 +256,56 @@ fun SettingsScreen(
                 }
             }
 
+            // Vault & LAN Transfer Settings
+            item {
+                SettingsGroupCard(title = strings.ultimate.modSecurityCenter + " & " + strings.ultimate.modFileTransfer, icon = Icons.Outlined.WifiTethering) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSetBiometricEnabled(!prefs.biometricEnabled) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Fingerprint, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.ultimate.biometricUnlock, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = prefs.biometricEnabled, onCheckedChange = onSetBiometricEnabled)
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSetTransferSettings(prefs.transferPort, !prefs.transferRequirePin) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.ultimate.pairingPinLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = prefs.transferRequirePin, onCheckedChange = { onSetTransferSettings(prefs.transferPort, it) })
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    var portInput by remember(prefs.transferPort) { mutableStateOf(prefs.transferPort.toString()) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = portInput,
+                            onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) portInput = it },
+                            label = { Text("LAN Port (1024-65000)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            val p = portInput.toIntOrNull() ?: 8787
+                            onSetTransferSettings(p, prefs.transferRequirePin)
+                        }) {
+                            Text(strings.save)
+                        }
+                    }
+                }
+            }
+
             // About
             item {
                 SettingsGroupCard(title = strings.sectionAbout, icon = Icons.Outlined.Info) {
                     AboutLine(strings.appName, strings.developerInfo)
                     Spacer(Modifier.height(6.dp))
-                    AboutLine(strings.appVersion, "1.0.0")
+                    AboutLine(strings.appVersion, "2.0-ultimate")
                     Spacer(Modifier.height(6.dp))
                     AboutLine(strings.packageNameLabel, "com.soniyastudio.filemanager")
                 }

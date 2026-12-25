@@ -292,6 +292,61 @@ data class UpgradeStrings(
     val diagPartial: String
 )
 
+data class UltimateStrings(
+    val modAppManager: String,
+    val modApkInspector: String,
+    val modCodeStudio: String,
+    val modArchiveMgr: String,
+    val modFileTransfer: String,
+    val modSecurityCenter: String,
+    val navDevStudio: String,
+    val navToolkit: String,
+    val dualPaneMode: String,
+    val singlePaneMode: String,
+    val compareFiles: String,
+    val usbOtgDrives: String,
+    val installedApps: String,
+    val showSystemApps: String,
+    val launchApp: String,
+    val exportApk: String,
+    val shareApk: String,
+    val splitApks: String,
+    val compareApps: String,
+    val selectApkPrompt: String,
+    val manifestXml: String,
+    val dexClasses: String,
+    val nativeLibs: String,
+    val certificates: String,
+    val resourcesTab: String,
+    val assetsTab: String,
+    val debuggableWarn: String,
+    val pseudoCodeBanner: String,
+    val smaliView: String,
+    val javaReconstructed: String,
+    val kotlinReconstructed: String,
+    val findAndReplace: String,
+    val exportExtracted: String,
+    val archivePasswordOptional: String,
+    val archiveIntegrityOk: String,
+    val archiveIntegrityBad: String,
+    val rar7zNote: String,
+    val startLanShare: String,
+    val stopLanShare: String,
+    val nearbyDevices: String,
+    val scanPeers: String,
+    val pairingPinLabel: String,
+    val downloadFromUrl: String,
+    val transferHistoryTitle: String,
+    val offlineTransferNote: String,
+    val securityAuditTitle: String,
+    val runAuditBtn: String,
+    val keystoreEncryptedBadge: String,
+    val biometricUnlock: String,
+    val recoveryCodeTitle: String,
+    val enterRecoveryCode: String,
+    val mediaMetadataTitle: String
+)
+
 /**
  * Aggregated bilingual UI strings grouped into small immutable data classes
  * to stay well under the JVM 255-parameter constructor limit.
@@ -305,7 +360,8 @@ data class AppStrings(
     val preview: PreviewStrings,
     val settings: SettingsStrings,
     val onboarding: OnboardingStrings,
-    val upgrades: UpgradeStrings
+    val upgrades: UpgradeStrings,
+    val ultimate: UltimateStrings
 ) {
     // Core & Navigation
     val language: AppLanguage get() = core.language

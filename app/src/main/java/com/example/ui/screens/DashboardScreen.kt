@@ -22,17 +22,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,13 +69,25 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.FileUtils
 import com.example.data.local.FavoriteEntity
+import com.example.domain.model.AppModule
 import com.example.domain.model.FileCategory
 import com.example.domain.model.FileItem
+import com.example.domain.model.MountedVolumeInfo
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.FileRowItem
 import com.example.ui.components.StorageProgressRing
 import com.example.ui.components.categoryColor
 import com.example.ui.components.categoryIcon
+import com.example.ui.theme.CatApk
+import com.example.ui.theme.CatArchives
+import com.example.ui.theme.CatDocuments
+import com.example.ui.theme.CatDownloads
+import com.example.ui.theme.CatImages
+import com.example.ui.theme.CatInternal
+import com.example.ui.theme.CatVideos
+import com.example.ui.theme.CyanAccent
+import com.example.ui.theme.SlatePrimary
+import com.example.ui.theme.SlateSecondary
 import com.example.ui.theme.WarningAmber
 import com.example.ui.viewmodel.DashboardUiState
 
@@ -74,17 +95,19 @@ import com.example.ui.viewmodel.DashboardUiState
 fun DashboardScreen(
     state: DashboardUiState,
     favorites: List<FavoriteEntity>,
+    mountedVolumes: List<MountedVolumeInfo>,
     onToggleLanguage: () -> Unit,
     onRescanMedia: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenModule: (AppModule) -> Unit,
     onRequestPermissions: () -> Unit,
     onPickSafFolder: () -> Unit,
     onCategoryClick: (FileCategory) -> Unit,
     onFavoriteClick: (FavoriteEntity) -> Unit,
     onFileClick: (FileItem) -> Unit,
-    onOpenAnalyzer: () -> Unit,
     onOpenSafRoot: (String, String) -> Unit,
+    onOpenVolumePath: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -98,7 +121,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header Bar with Brand, Language Switcher, Search & Settings
+        // Header Bar with Brand, Language Switcher, Rescan, Search & Settings
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,13 +141,15 @@ fun DashboardScreen(
                         text = strings.appName,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = strings.appTagline,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -245,13 +270,10 @@ fun DashboardScreen(
             }
         }
 
-        // Signature Internal Storage Hero Card (Light Green & White gradient)
+        // Signature Slate-to-Cyan Hero Storage Card
         item {
-            val gradientBrush = Brush.linearGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.surface,
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                )
+            val heroBrush = Brush.linearGradient(
+                colors = listOf(SlatePrimary, SlateSecondary, Color(0xFF0E3E48))
             )
             Card(
                 modifier = Modifier
@@ -261,13 +283,12 @@ fun DashboardScreen(
                     .testTag("internal_storage_card"),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(gradientBrush)
+                        .background(heroBrush)
                         .padding(18.dp)
                 ) {
                     Row(
@@ -278,47 +299,47 @@ fun DashboardScreen(
                             Text(
                                 text = strings.internalStorage,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = "${FileUtils.formatSize(overview.usedBytes)} / ${FileUtils.formatSize(overview.totalBytes)}",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary
+                                color = CyanAccent
                             )
                             Spacer(Modifier.height(14.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 StorageMetricMini(
                                     label = strings.used,
                                     value = FileUtils.formatSize(overview.usedBytes),
-                                    dotColor = MaterialTheme.colorScheme.primary
+                                    dotColor = CyanAccent
                                 )
                                 StorageMetricMini(
                                     label = strings.free,
                                     value = FileUtils.formatSize(overview.freeBytes),
-                                    dotColor = MaterialTheme.colorScheme.outline
+                                    dotColor = Color.White.copy(alpha = 0.55f)
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Surface(
-                                    onClick = onOpenAnalyzer,
+                                    onClick = { onOpenModule(AppModule.STORAGE_ANALYZER) },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = CyanAccent,
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Text(
                                         text = strings.navAnalyzer,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        color = SlatePrimary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
                                 Surface(
                                     onClick = onPickSafFolder,
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.5f)),
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Row(
@@ -329,13 +350,13 @@ fun DashboardScreen(
                                             imageVector = Icons.Rounded.Add,
                                             contentDescription = null,
                                             modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = CyanAccent
                                         )
                                         Spacer(Modifier.width(3.dp))
                                         Text(
                                             text = strings.sdCard,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = Color.White
                                         )
                                     }
                                 }
@@ -352,65 +373,165 @@ fun DashboardScreen(
             }
         }
 
-        // SD Card / Connected SAF Overview Card (only when available)
-        if (overview.hasSdCard) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable {
-                            if (overview.sdCardTreeUri != null) {
-                                onOpenSafRoot(overview.sdCardTreeUri, overview.sdCardName ?: strings.sdCard)
-                            } else {
-                                onCategoryClick(FileCategory.SD_CARD)
-                            }
-                        },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
+        // 10-Module Quick Suite Grid (1-tap access to every Ultimate module)
+        item {
+            val modules = listOf(
+                ModuleShortcut(AppModule.EXPLORER, strings.navFiles, Icons.Outlined.FolderOpen, CatInternal),
+                ModuleShortcut(AppModule.APP_MANAGER, strings.ultimate.modAppManager, Icons.Outlined.Apps, CatApk),
+                ModuleShortcut(AppModule.APK_INSPECTOR, strings.ultimate.modApkInspector, Icons.Outlined.Android, CatImages),
+                ModuleShortcut(AppModule.SOURCE_STUDIO, strings.ultimate.modCodeStudio, Icons.Outlined.Code, CatDownloads),
+                ModuleShortcut(AppModule.STORAGE_ANALYZER, strings.navAnalyzer, Icons.Outlined.Analytics, CatDocuments),
+                ModuleShortcut(AppModule.ARCHIVE_MANAGER, strings.ultimate.modArchiveMgr, Icons.Outlined.FolderZip, CatArchives),
+                ModuleShortcut(AppModule.FILE_TRANSFER, strings.ultimate.modFileTransfer, Icons.Outlined.WifiTethering, CatVideos),
+                ModuleShortcut(AppModule.SECURITY_CENTER, strings.ultimate.modSecurityCenter, Icons.Outlined.Shield, CyanAccent)
+            )
+            SectionHeader(title = strings.ultimate.navDevStudio + " & " + strings.ultimate.navToolkit)
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                modules.chunked(2).forEach { pair ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
+                        pair.forEach { mod ->
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onOpenModule(mod.module) }
+                                    .testTag("module_card_${mod.module.key}"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(mod.accent.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(mod.icon, contentDescription = mod.title, tint = mod.accent, modifier = Modifier.size(20.dp))
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = mod.title,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // SD Card / Connected USB OTG / SAF Overview Card
+        val removableVolumes = mountedVolumes.filter { it.isRemovable || it.isUsbOtg }
+        if (overview.hasSdCard || removableVolumes.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    removableVolumes.forEach { vol ->
+                        Card(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SdStorage,
-                                contentDescription = strings.sdCard,
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = overview.sdCardName ?: strings.sdCard,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (overview.sdCardTotalBytes > 0L) {
-                                    "${FileUtils.formatSize(overview.sdCardUsedBytes)} / ${FileUtils.formatSize(overview.sdCardTotalBytes)}"
-                                } else {
-                                    strings.safConnected
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    if (!vol.path.isNullOrBlank()) onOpenVolumePath(vol.path) else onPickSafFolder()
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (vol.isUsbOtg) Icons.Outlined.Usb else Icons.Outlined.SdStorage,
+                                    contentDescription = vol.label,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(vol.label, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                    if (vol.totalBytes > 0L) {
+                                        Text(
+                                            "${FileUtils.formatSize(vol.totalBytes - vol.freeBytes)} / ${FileUtils.formatSize(vol.totalBytes)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Text(strings.ultimate.usbOtgDrives, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
-                        Text(
-                            text = strings.safConnected,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    }
+                    if (overview.hasSdCard) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    if (overview.sdCardTreeUri != null) {
+                                        onOpenSafRoot(overview.sdCardTreeUri, overview.sdCardName ?: strings.sdCard)
+                                    } else {
+                                        onCategoryClick(FileCategory.SD_CARD)
+                                    }
+                                },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SdStorage,
+                                        contentDescription = strings.sdCard,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = overview.sdCardName ?: strings.sdCard,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (overview.sdCardTotalBytes > 0L) {
+                                            "${FileUtils.formatSize(overview.sdCardUsedBytes)} / ${FileUtils.formatSize(overview.sdCardTotalBytes)}"
+                                        } else {
+                                            strings.safConnected
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = strings.safConnected,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -578,6 +699,13 @@ fun DashboardScreen(
     }
 }
 
+private data class ModuleShortcut(
+    val module: AppModule,
+    val title: String,
+    val icon: ImageVector,
+    val accent: Color
+)
+
 @Composable
 private fun StorageMetricMini(label: String, value: String, dotColor: Color) {
     Column {
@@ -592,13 +720,13 @@ private fun StorageMetricMini(label: String, value: String, dotColor: Color) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color.White.copy(alpha = 0.78f)
             )
         }
         Text(
             text = value,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface
+            color = Color.White
         )
     }
 }

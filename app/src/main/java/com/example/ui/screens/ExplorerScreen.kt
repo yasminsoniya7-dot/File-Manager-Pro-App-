@@ -31,7 +31,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -54,8 +57,10 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -146,6 +151,16 @@ fun ExplorerScreen(
     onToggleFavorite: (FileItem) -> Unit,
     onSaveTagAndNote: (String, String, Long, String) -> Unit,
     onShowChecksum: (FileItem) -> Unit,
+    onToggleDualPane: () -> Unit = {},
+    onOpenDualPaneDir: (String) -> Unit = {},
+    onTransferToDualPane: (List<FileItem>, Boolean) -> Unit = { _, _ -> },
+    onCompareFiles: (FileItem, FileItem) -> Unit = { _, _ -> },
+    onDismissDiff: () -> Unit = {},
+    onRequestSaf: () -> Unit = {},
+    onOpenInApkInspector: (FileItem) -> Unit = {},
+    onOpenInCodeStudio: (FileItem) -> Unit = {},
+    onOpenInArchiveManager: (FileItem) -> Unit = {},
+    onShareViaLanTransfer: (List<FileItem>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -304,6 +319,13 @@ fun ExplorerScreen(
                                 )
                             }
                         }
+                        IconButton(onClick = onToggleDualPane, modifier = Modifier.testTag("explorer_dual_pane_toggle")) {
+                            Icon(
+                                imageVector = Icons.Outlined.ViewColumn,
+                                contentDescription = strings.ultimate.dualPaneMode,
+                                tint = if (state.isDualPane) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         IconButton(onClick = onToggleViewMode, modifier = Modifier.testTag("explorer_view_toggle")) {
                             Icon(
                                 imageVector = if (state.viewMode == ViewMode.LIST) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List,
@@ -317,27 +339,65 @@ fun ExplorerScreen(
                 }
             }
 
-            // Secondary selection actions bar (ZIP & Share)
+            // Secondary selection actions bar (ZIP, Share, LAN Transfer, Compare)
             AnimatedVisibility(visible = state.isSelectionMode) {
                 Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
-                    Row(
+                    LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        TextButton(onClick = { FileUtils.shareItems(context, state.selectedItems) }) {
-                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(strings.share)
+                        item {
+                            TextButton(onClick = { FileUtils.shareItems(context, state.selectedItems) }) {
+                                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.share)
+                            }
                         }
-                        TextButton(onClick = { zipTargets = state.selectedItems }) {
-                            Icon(Icons.Outlined.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(strings.compressZip)
+                        item {
+                            TextButton(onClick = { zipTargets = state.selectedItems }) {
+                                Icon(Icons.Outlined.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.compressZip)
+                            }
+                        }
+                        item {
+                            TextButton(onClick = { onShareViaLanTransfer(state.selectedItems.filter { !it.isDirectory }) }) {
+                                Icon(Icons.Outlined.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.ultimate.modFileTransfer)
+                            }
+                        }
+                        val twoFiles = state.selectedItems.filter { !it.isDirectory }
+                        if (twoFiles.size == 2) {
+                            item {
+                                TextButton(onClick = { onCompareFiles(twoFiles[0], twoFiles[1]) }) {
+                                    Icon(Icons.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.ultimate.compareFiles)
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            MountedVolumesBar(
+                volumes = state.mountedVolumes,
+                onSelectPath = onOpenDirectory,
+                onRequestSaf = onRequestSaf
+            )
+
+            if (state.isDualPane) {
+                DualPaneSecondaryPanel(
+                    dualPanePath = state.dualPanePath,
+                    dualPaneItems = state.dualPaneItems,
+                    selectedItems = state.selectedItems,
+                    onOpenDualDir = onOpenDualPaneDir,
+                    onCopyHere = { onTransferToDualPane(state.selectedItems, false) },
+                    onMoveHere = { onTransferToDualPane(state.selectedItems, true) }
+                )
             }
 
             // Breadcrumb navigation
@@ -629,8 +689,28 @@ fun ExplorerScreen(
                         actionItem = null
                         onExtractZip(item)
                     }
+                    SheetActionRow(Icons.Outlined.FolderZip, strings.ultimate.modArchiveMgr) {
+                        actionItem = null
+                        onOpenInArchiveManager(item)
+                    }
+                }
+                if (!item.isDirectory && FileUtils.isApk(item.extension, item.mimeType)) {
+                    SheetActionRow(Icons.Outlined.Android, strings.ultimate.modApkInspector) {
+                        actionItem = null
+                        onOpenInApkInspector(item)
+                    }
+                }
+                if (!item.isDirectory && FileUtils.isText(item.extension, item.mimeType)) {
+                    SheetActionRow(Icons.Outlined.Code, strings.ultimate.modCodeStudio) {
+                        actionItem = null
+                        onOpenInCodeStudio(item)
+                    }
                 }
                 if (!item.isDirectory) {
+                    SheetActionRow(Icons.Outlined.WifiTethering, strings.ultimate.modFileTransfer) {
+                        actionItem = null
+                        onShareViaLanTransfer(listOf(item))
+                    }
                     SheetActionRow(Icons.Outlined.Lock, strings.moveToVault) {
                         actionItem = null
                         onMoveToVault(item)
@@ -738,6 +818,10 @@ fun ExplorerScreen(
             },
             onDismiss = { zipTargets = null }
         )
+    }
+
+    state.fileDiffResult?.let { diff ->
+        FileDiffDialog(diff = diff, onDismiss = onDismissDiff)
     }
 }
 

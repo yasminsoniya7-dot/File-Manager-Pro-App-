@@ -40,10 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.NavigateBefore
 import androidx.compose.material.icons.automirrored.outlined.NavigateNext
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
@@ -92,6 +95,7 @@ import com.example.core.FileUtils
 import com.example.domain.model.ApkInfo
 import com.example.domain.model.ChecksumInfo
 import com.example.domain.model.FileItem
+import com.example.domain.model.MediaMetadataInfo
 import com.example.domain.model.PreviewTarget
 import com.example.domain.model.ZipEntryInfo
 import com.example.i18n.LocalAppStrings
@@ -110,11 +114,16 @@ fun PreviewScreen(
     isReadingZip: Boolean,
     onInspectZip: (FileItem) -> Unit,
     onExtractZip: (FileItem) -> Unit,
+    mediaMetadata: MediaMetadataInfo? = null,
+    onLoadMediaMetadata: (FileItem) -> Unit = {},
+    onOpenInApkInspector: (FileItem) -> Unit = {},
+    onOpenInCodeStudio: (FileItem) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    var showMetadataDialog by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
 
     val currentItem = when (target) {
@@ -161,6 +170,24 @@ fun PreviewScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (target is PreviewTarget.Image || target is PreviewTarget.Video || target is PreviewTarget.Audio) {
+                    IconButton(onClick = {
+                        onLoadMediaMetadata(currentItem)
+                        showMetadataDialog = true
+                    }) {
+                        Icon(Icons.Outlined.Info, contentDescription = strings.ultimate.mediaMetadataTitle, tint = barContent)
+                    }
+                }
+                if (target is PreviewTarget.Text) {
+                    IconButton(onClick = { onOpenInCodeStudio(currentItem) }) {
+                        Icon(Icons.Outlined.Code, contentDescription = strings.ultimate.modCodeStudio, tint = barContent)
+                    }
+                }
+                if (target is PreviewTarget.Apk) {
+                    IconButton(onClick = { onOpenInApkInspector(currentItem) }) {
+                        Icon(Icons.Outlined.Android, contentDescription = strings.ultimate.modApkInspector, tint = barContent)
+                    }
+                }
                 IconButton(onClick = { FileUtils.shareItems(context, listOf(currentItem)) }) {
                     Icon(Icons.Outlined.Share, contentDescription = strings.share, tint = barContent)
                 }
@@ -184,6 +211,38 @@ fun PreviewScreen(
                 }
             }
         }
+    }
+
+    if (showMetadataDialog) {
+        AlertDialog(
+            onDismissRequest = { showMetadataDialog = false },
+            title = { Text(strings.ultimate.mediaMetadataTitle) },
+            text = {
+                val meta = mediaMetadata
+                if (meta == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InfoLine(strings.propName, meta.fileName)
+                        InfoLine(strings.propType, meta.mimeType)
+                        InfoLine(strings.propSize, FileUtils.formatSize(meta.fileSizeBytes))
+                        meta.resolution?.let { InfoLine("Resolution", it) }
+                        meta.durationMs?.let { InfoLine("Duration", FileUtils.formatDuration(it)) }
+                        meta.bitrateBps?.let { InfoLine("Bitrate", "${it / 1000} kbps") }
+                        meta.title?.let { InfoLine("Title", it) }
+                        meta.artist?.let { InfoLine("Artist", it) }
+                        meta.album?.let { InfoLine("Album", it) }
+                        meta.cameraMakeModel?.let { InfoLine("Camera", it) }
+                        meta.dateTaken?.let { InfoLine("Date Taken", it) }
+                        meta.orientation?.let { InfoLine("Orientation", it) }
+                        if (meta.gpsPresent) InfoLine("GPS EXIF", "Present")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showMetadataDialog = false }) { Text(strings.close) }
+            }
+        )
     }
 }
 
@@ -613,6 +672,24 @@ private fun TextPreviewContent(item: FileItem) {
     } else if (text.isBlank()) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(strings.textPreviewEmpty, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else if (item.extension.equals("md", true) || item.extension.equals("markdown", true)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            text.lines().forEach { line ->
+                when {
+                    line.startsWith("# ") -> Text(line.removePrefix("# "), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                    line.startsWith("## ") -> Text(line.removePrefix("## "), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    line.startsWith("### ") -> Text(line.removePrefix("### "), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    line.startsWith("- ") || line.startsWith("* ") -> Text("• " + line.drop(2), style = MaterialTheme.typography.bodyMedium)
+                    else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     } else {
         Box(

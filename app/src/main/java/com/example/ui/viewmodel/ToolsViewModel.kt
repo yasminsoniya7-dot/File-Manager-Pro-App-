@@ -12,6 +12,7 @@ import com.example.domain.model.ApkInfo
 import com.example.domain.model.ChecksumInfo
 import com.example.domain.model.DuplicateGroup
 import com.example.domain.model.FileItem
+import com.example.domain.model.MediaMetadataInfo
 import com.example.domain.model.ZipEntryInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,8 @@ data class ToolsUiState(
     val isCalculatingChecksum: Boolean = false,
     val zipEntries: List<ZipEntryInfo> = emptyList(),
     val isReadingZip: Boolean = false,
+    val lastRecoveryCode: String? = null,
+    val mediaMetadata: MediaMetadataInfo? = null,
     val cacheSizeBytes: Long = 0L
 )
 
@@ -187,11 +190,11 @@ class ToolsViewModel(private val repository: FileRepository) : ViewModel() {
     }
 
     // Private Vault
-    fun setVaultPin(pin: String, onDone: () -> Unit) {
+    fun setVaultPin(pin: String, onDone: (String) -> Unit) {
         viewModelScope.launch {
-            repository.preferencesManager.setVaultPin(pin)
-            _state.update { it.copy(isVaultUnlocked = true) }
-            onDone()
+            val recovery = repository.preferencesManager.setVaultPin(pin)
+            _state.update { it.copy(isVaultUnlocked = true, lastRecoveryCode = recovery) }
+            onDone(recovery)
         }
     }
 
@@ -199,6 +202,30 @@ class ToolsViewModel(private val repository: FileRepository) : ViewModel() {
         val ok = repository.preferencesManager.verifyPin(pin, prefs.vaultPinHash, prefs.vaultPinSalt)
         if (ok) _state.update { it.copy(isVaultUnlocked = true) }
         return ok
+    }
+
+    fun unlockWithBiometric() {
+        _state.update { it.copy(isVaultUnlocked = true) }
+    }
+
+    fun tryRecoverVaultPin(recoveryCode: String, newPin: String, prefs: UserPreferences, onDone: (Boolean, String?) -> Unit) {
+        val valid = repository.preferencesManager.verifyRecoveryCode(recoveryCode, prefs.vaultRecoveryHash, prefs.vaultPinSalt)
+        if (!valid) {
+            onDone(false, null)
+            return
+        }
+        setVaultPin(newPin) { nextCode -> onDone(true, nextCode) }
+    }
+
+    fun clearRecoveryBanner() {
+        _state.update { it.copy(lastRecoveryCode = null) }
+    }
+
+    fun loadMediaMetadata(item: FileItem) {
+        viewModelScope.launch {
+            val meta = repository.extractMediaMetadata(item)
+            _state.update { it.copy(mediaMetadata = meta) }
+        }
     }
 
     fun lockVault() {

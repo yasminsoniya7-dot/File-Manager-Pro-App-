@@ -18,7 +18,9 @@ import com.example.domain.model.ClipboardState
 import com.example.domain.model.ExplorerFilter
 import com.example.domain.model.ExplorerSource
 import com.example.domain.model.FileCategory
+import com.example.domain.model.FileDiffResult
 import com.example.domain.model.FileItem
+import com.example.domain.model.MountedVolumeInfo
 import com.example.domain.model.PermissionStatus
 import com.example.domain.model.PreviewTarget
 import com.example.domain.model.SortField
@@ -52,6 +54,11 @@ data class ExplorerUiState(
     val showHidden: Boolean = false,
     val activeFilter: ExplorerFilter = ExplorerFilter.ALL,
     val isVirtualFallback: Boolean = false,
+    val isDualPane: Boolean = false,
+    val dualPanePath: String = "",
+    val dualPaneItems: List<FileItem> = emptyList(),
+    val fileDiffResult: FileDiffResult? = null,
+    val mountedVolumes: List<MountedVolumeInfo> = emptyList(),
     val errorMessage: String? = null
 ) {
     val filteredItems: List<FileItem>
@@ -611,6 +618,65 @@ class FileMasterViewModel(private val repository: FileRepository) : ViewModel() 
 
     fun markOnboardingDone() {
         viewModelScope.launch { repository.preferencesManager.setOnboardingDone(true) }
+    }
+
+    // Dual-Pane Explorer, Mounted Volumes (SD/USB OTG), and File Comparison
+    fun toggleDualPane() {
+        val next = !_explorer.value.isDualPane
+        val initialSecondary = _explorer.value.dualPanePath.ifEmpty { repository.downloadsPath() }
+        _explorer.update { it.copy(isDualPane = next, dualPanePath = initialSecondary) }
+        if (next) openDualPaneDirectory(initialSecondary)
+    }
+
+    fun openDualPaneDirectory(path: String) {
+        viewModelScope.launch {
+            val (items, _) = repository.listDirectory(path, _explorer.value.showHidden)
+            val sorted = FileUtils.sortFiles(items, _explorer.value.sortField, _explorer.value.sortAscending)
+            _explorer.update { it.copy(dualPanePath = path, dualPaneItems = sorted) }
+        }
+    }
+
+    fun transferToDualPane(items: List<FileItem>, isMove: Boolean, successMsg: String, failMsg: String) {
+        val dest = _explorer.value.dualPanePath
+        if (dest.isBlank()) return
+        viewModelScope.launch {
+            _explorer.update { it.copy(isBusy = true) }
+            val res = repository.copyOrMove(items, dest, isMove)
+            _explorer.update { it.copy(isBusy = false, selectedIds = emptySet()) }
+            if (res.isSuccess) {
+                emitToast(successMsg)
+                refreshExplorer()
+                openDualPaneDirectory(dest)
+            } else {
+                emitToast(failMsg)
+            }
+        }
+    }
+
+    fun refreshMountedVolumes() {
+        viewModelScope.launch {
+            val vols = repository.discoverMountedVolumes()
+            _explorer.update { it.copy(mountedVolumes = vols) }
+        }
+    }
+
+    fun compareTwoFiles(left: FileItem, right: FileItem) {
+        viewModelScope.launch {
+            _explorer.update { it.copy(isBusy = true) }
+            val res = repository.compareFiles(left, right).getOrNull()
+            _explorer.update { it.copy(isBusy = false, fileDiffResult = res) }
+        }
+    }
+
+    fun clearFileDiff() {
+        _explorer.update { it.copy(fileDiffResult = null) }
+    }
+
+    fun saveEditedText(item: FileItem, content: String, okMsg: String, failMsg: String) {
+        viewModelScope.launch {
+            val res = repository.saveEditedTextFile(item, content)
+            emitToast(if (res.isSuccess) okMsg else failMsg)
+        }
     }
 
     fun emitToast(message: String) {

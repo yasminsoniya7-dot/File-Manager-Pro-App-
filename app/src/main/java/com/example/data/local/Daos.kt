@@ -92,3 +92,16 @@ interface SafRootDao {
     @Query("DELETE FROM saf_roots WHERE treeUri = :treeUri")
     suspend fun deleteByUri(treeUri: String)
 }
+
+@Dao
+interface TransferHistoryDao {
+    @Query("SELECT * FROM transfer_history ORDER BY timestamp DESC LIMIT 100")
+    fun observeAll(): Flow<List<TransferHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: TransferHistoryEntity)
+
+    @Query("DELETE FROM transfer_history")
+    suspend fun clearAll()
+}
+

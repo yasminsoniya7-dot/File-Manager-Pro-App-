@@ -93,5 +93,16 @@ class FileMasterUnitTests {
             assertTrue(BanglaStrings.categoryName(cat).isNotBlank())
             assertTrue(EnglishStrings.categoryName(cat).isNotBlank())
         }
+        assertTrue(BanglaStrings.ultimate.modApkInspector.isNotBlank())
+        assertTrue(EnglishStrings.ultimate.modApkInspector.isNotBlank())
+        assertTrue(BanglaStrings.ultimate.pseudoCodeBanner.isNotBlank())
+    }
+
+    @Test
+    fun binaryXmlDecoder_handlesPlainXmlGracefully() {
+        val sample = "<manifest package=\"com.example\"/>".toByteArray(Charsets.UTF_8)
+        val decoded = com.example.data.service.BinaryXmlDecoder.decode(sample)
+        assertTrue(decoded.contains("com.example"))
     }
 }
+

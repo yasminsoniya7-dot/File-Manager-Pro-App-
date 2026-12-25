@@ -41,7 +41,7 @@ data class RecycleBinEntity(
 data class FileTagEntity(
     @PrimaryKey val path: String,
     val tagLabel: String = "",
-    val tagColorHex: Long = 0xFF1C9A5AL,
+    val tagColorHex: Long = 0xFF18C8D8L,
     val note: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -56,6 +56,8 @@ data class VaultItemEntity(
     val sizeBytes: Long,
     val mimeType: String,
     val extension: String,
+    val isKeystoreEncrypted: Boolean = true,
+    val sha256Checksum: String = "",
     val lockedAt: Long = System.currentTimeMillis()
 )
 
@@ -65,4 +67,16 @@ data class SafRootEntity(
     val displayName: String,
     val isSdCard: Boolean = false,
     val addedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "transfer_history")
+data class TransferHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val fileName: String,
+    val fileSizeBytes: Long,
+    val direction: String, // "SENT" or "RECEIVED"
+    val peerLabel: String,
+    val sha256: String = "",
+    val status: String = "COMPLETED",
+    val timestamp: Long = System.currentTimeMillis()
 )

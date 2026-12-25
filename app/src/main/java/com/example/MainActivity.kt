@@ -1,7 +1,10 @@
 package com.example
 
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.Environment
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -15,16 +18,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -42,25 +46,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.FileUtils
 import com.example.data.storage.PermissionHelper
+import com.example.domain.model.AppModule
+import com.example.domain.model.DevStudioTab
 import com.example.domain.model.FileItem
+import com.example.domain.model.PrimaryTab
+import com.example.domain.model.ToolkitTab
 import com.example.domain.model.ViewMode
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
-import com.example.ui.screens.AnalyzerScreen
 import com.example.ui.screens.ChecksumDialog
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ExplorerScreen
@@ -69,14 +79,18 @@ import com.example.ui.screens.PreviewScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.ToolSubScreen
-import com.example.ui.screens.ToolsScreen
+import com.example.ui.screens.devstudio.DevStudioContainerScreen
+import com.example.ui.screens.toolkit.ToolkitContainerScreen
 import com.example.ui.theme.FileMasterTheme
 import com.example.ui.viewmodel.FileMasterViewModel
 import com.example.ui.viewmodel.ToolsViewModel
+import com.example.ui.viewmodel.UltimateStudioViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
-enum class MainTab { HOME, FILES, ANALYZER, TOOLS }
-
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -84,7 +98,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mainVm: FileMasterViewModel = viewModel(factory = FileMasterViewModel.Factory(app.repository))
             val toolsVm: ToolsViewModel = viewModel(factory = ToolsViewModel.Factory(app.repository))
-            FileMasterRoot(mainVm = mainVm, toolsVm = toolsVm)
+            val studioVm: UltimateStudioViewModel = viewModel(factory = UltimateStudioViewModel.Factory(app.repository))
+            FileMasterRoot(mainVm = mainVm, toolsVm = toolsVm, studioVm = studioVm)
         }
     }
 }
@@ -92,10 +107,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FileMasterRoot(
     mainVm: FileMasterViewModel,
-    toolsVm: ToolsViewModel
+    toolsVm: ToolsViewModel,
+    studioVm: UltimateStudioViewModel
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
     val prefs by mainVm.preferences.collectAsStateWithLifecycle()
     val dashboard by mainVm.dashboard.collectAsStateWithLifecycle()
@@ -108,27 +125,34 @@ private fun FileMasterRoot(
     val recycleBin by toolsVm.recycleBinItems.collectAsStateWithLifecycle()
     val vaultItems by toolsVm.vaultItems.collectAsStateWithLifecycle()
 
+    val devState by studioVm.dev.collectAsStateWithLifecycle()
+    val extraState by studioVm.extra.collectAsStateWithLifecycle()
+    val transferSession by studioVm.transferSession.collectAsStateWithLifecycle()
+    val transferPeers by studioVm.transferPeers.collectAsStateWithLifecycle()
+    val transferHistory by studioVm.transferHistory.collectAsStateWithLifecycle()
+
     val strings = stringsFor(prefs.language)
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var primaryTab by rememberSaveable { mutableStateOf(PrimaryTab.DASHBOARD) }
+    var devTab by rememberSaveable { mutableStateOf(DevStudioTab.APP_MANAGER) }
+    var toolkitTab by rememberSaveable { mutableStateOf(ToolkitTab.ANALYZER) }
     var toolSubScreen by rememberSaveable { mutableStateOf(ToolSubScreen.HUB) }
     var showChecksumDialog by remember { mutableStateOf(false) }
+    var pendingTransferFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
 
-    // Toast / Snackbar collector
     LaunchedEffect(Unit) {
         mainVm.events.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
 
-    // Refresh permissions and real storage stats when returning from Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 mainVm.refreshDashboard()
+                mainVm.refreshMountedVolumes()
                 toolsVm.refreshCacheSize()
             }
         }
@@ -136,7 +160,6 @@ private fun FileMasterRoot(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Activity Result Launchers for real native permissions & SAF
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -153,6 +176,42 @@ private fun FileMasterRoot(
         }
     }
 
+    val apkPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val cached = copyUriToCache(context, uri, "picked_apks", "selected.apk")
+                if (cached != null) {
+                    studioVm.inspectApkDeep(cached.absolutePath) { ok ->
+                        if (!ok) mainVm.emitToast(strings.operationFailed)
+                    }
+                    devTab = DevStudioTab.APK_INSPECTOR
+                    primaryTab = PrimaryTab.DEV_STUDIO
+                } else {
+                    mainVm.emitToast(strings.operationFailed)
+                }
+            }
+        }
+    }
+
+    val archivePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val cached = copyUriToCache(context, uri, "picked_archives", "archive.zip")
+                if (cached != null) {
+                    studioVm.inspectArchiveDeep(cached.absolutePath)
+                    toolkitTab = ToolkitTab.ARCHIVE
+                    primaryTab = PrimaryTab.TOOLKIT
+                } else {
+                    mainVm.emitToast(strings.operationFailed)
+                }
+            }
+        }
+    }
+
     val openAllFilesSettings: () -> Unit = {
         runCatching {
             context.startActivity(PermissionHelper.buildAllFilesAccessIntent(context))
@@ -163,6 +222,42 @@ private fun FileMasterRoot(
 
     val requestMediaAndRefresh: () -> Unit = {
         mediaPermissionLauncher.launch(PermissionHelper.mediaPermissionsToRequest())
+    }
+
+    fun navigateToModule(module: AppModule) {
+        when (module) {
+            AppModule.DASHBOARD -> primaryTab = PrimaryTab.DASHBOARD
+            AppModule.EXPLORER -> primaryTab = PrimaryTab.EXPLORER
+            AppModule.APP_MANAGER -> {
+                devTab = DevStudioTab.APP_MANAGER
+                primaryTab = PrimaryTab.DEV_STUDIO
+            }
+            AppModule.APK_INSPECTOR -> {
+                devTab = DevStudioTab.APK_INSPECTOR
+                primaryTab = PrimaryTab.DEV_STUDIO
+            }
+            AppModule.SOURCE_STUDIO -> {
+                devTab = DevStudioTab.SOURCE_STUDIO
+                primaryTab = PrimaryTab.DEV_STUDIO
+            }
+            AppModule.STORAGE_ANALYZER -> {
+                toolkitTab = ToolkitTab.ANALYZER
+                primaryTab = PrimaryTab.TOOLKIT
+            }
+            AppModule.ARCHIVE_MANAGER -> {
+                toolkitTab = ToolkitTab.ARCHIVE
+                primaryTab = PrimaryTab.TOOLKIT
+            }
+            AppModule.FILE_TRANSFER -> {
+                toolkitTab = ToolkitTab.TRANSFER
+                primaryTab = PrimaryTab.TOOLKIT
+            }
+            AppModule.SECURITY_CENTER -> {
+                toolkitTab = ToolkitTab.SECURITY
+                primaryTab = PrimaryTab.TOOLKIT
+            }
+            AppModule.SETTINGS -> primaryTab = PrimaryTab.SETTINGS
+        }
     }
 
     FileMasterTheme(themeMode = prefs.themeMode) {
@@ -194,45 +289,47 @@ private fun FileMasterRoot(
                         isReadingZip = toolsState.isReadingZip,
                         onInspectZip = { toolsVm.inspectZip(it) },
                         onExtractZip = { mainVm.extractZip(it, strings.zipExtracted, strings.operationFailed) },
+                        mediaMetadata = toolsState.mediaMetadata,
+                        onLoadMediaMetadata = { toolsVm.loadMediaMetadata(it) },
+                        onOpenInApkInspector = { apkItem ->
+                            mainVm.closePreview()
+                            studioVm.inspectApkDeep(apkItem.path)
+                            devTab = DevStudioTab.APK_INSPECTOR
+                            primaryTab = PrimaryTab.DEV_STUDIO
+                        },
+                        onOpenInCodeStudio = { textItem ->
+                            mainVm.closePreview()
+                            studioVm.openStorageFileInStudio(textItem)
+                            devTab = DevStudioTab.SOURCE_STUDIO
+                            primaryTab = PrimaryTab.DEV_STUDIO
+                        },
                         onClose = { mainVm.closePreview() }
                     )
                 }
-                showSettings -> {
-                    SettingsScreen(
-                        prefs = prefs,
-                        permissionStatus = dashboard.permissionStatus,
-                        cacheSizeBytes = toolsState.cacheSizeBytes,
-                        onBack = { showSettings = false },
-                        onSetLanguage = { mainVm.setLanguage(it) },
-                        onSetTheme = { mainVm.setThemeMode(it) },
-                        onSetViewMode = { mainVm.setViewMode(it) },
-                        onSetSortField = { mainVm.setSort(it, prefs.sortAscending) },
-                        onSetShowHidden = { mainVm.setShowHidden(it) },
-                        onRequestMediaPermissions = requestMediaAndRefresh,
-                        onOpenAllFilesAccess = openAllFilesSettings,
-                        onPickSafFolder = { safTreeLauncher.launch(null) },
-                        onRescanMedia = { mainVm.rescanMedia(strings.rescanDone) },
-                        onClearCache = {
-                            toolsVm.clearCache { mainVm.emitToast(strings.cacheCleared) }
-                        }
-                    )
-                }
                 else -> {
-                    BackHandler(enabled = currentTab != MainTab.HOME && !(currentTab == MainTab.FILES && explorer.isSelectionMode)) {
-                        if (currentTab == MainTab.FILES) {
-                            if (!mainVm.navigateUpExplorer()) currentTab = MainTab.HOME
-                        } else if (currentTab == MainTab.TOOLS && toolSubScreen != ToolSubScreen.HUB) {
-                            toolSubScreen = ToolSubScreen.HUB
-                        } else {
-                            currentTab = MainTab.HOME
+                    BackHandler(
+                        enabled = primaryTab != PrimaryTab.DASHBOARD &&
+                            !(primaryTab == PrimaryTab.EXPLORER && explorer.isSelectionMode)
+                    ) {
+                        when {
+                            primaryTab == PrimaryTab.EXPLORER -> {
+                                if (!mainVm.navigateUpExplorer()) primaryTab = PrimaryTab.DASHBOARD
+                            }
+                            primaryTab == PrimaryTab.TOOLKIT &&
+                                toolkitTab == ToolkitTab.UTILITIES &&
+                                toolSubScreen != ToolSubScreen.HUB -> {
+                                toolSubScreen = ToolSubScreen.HUB
+                            }
+                            else -> primaryTab = PrimaryTab.DASHBOARD
                         }
                     }
 
                     val navItems = listOf(
-                        NavDestination(MainTab.HOME, strings.navHome, Icons.Outlined.Home, Icons.Rounded.Home),
-                        NavDestination(MainTab.FILES, strings.navFiles, Icons.Outlined.Folder, Icons.Rounded.Folder),
-                        NavDestination(MainTab.ANALYZER, strings.navAnalyzer, Icons.Outlined.Analytics, Icons.Rounded.Analytics),
-                        NavDestination(MainTab.TOOLS, strings.navTools, Icons.Outlined.Build, Icons.Rounded.Build)
+                        NavDestination(PrimaryTab.DASHBOARD, strings.navHome, Icons.Outlined.Home, Icons.Rounded.Home),
+                        NavDestination(PrimaryTab.EXPLORER, strings.navFiles, Icons.Outlined.Folder, Icons.Rounded.Folder),
+                        NavDestination(PrimaryTab.DEV_STUDIO, strings.ultimate.navDevStudio, Icons.Outlined.Code, Icons.Rounded.Code),
+                        NavDestination(PrimaryTab.TOOLKIT, strings.ultimate.navToolkit, Icons.Outlined.Build, Icons.Rounded.Build),
+                        NavDestination(PrimaryTab.SETTINGS, strings.navSettings, Icons.Outlined.Settings, Icons.Rounded.Settings)
                     )
 
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -248,17 +345,23 @@ private fun FileMasterRoot(
                                         tonalElevation = 0.dp
                                     ) {
                                         navItems.forEach { dest ->
-                                            val selected = currentTab == dest.tab
+                                            val selected = primaryTab == dest.tab
                                             NavigationBarItem(
                                                 selected = selected,
-                                                onClick = { currentTab = dest.tab },
+                                                onClick = { primaryTab = dest.tab },
                                                 icon = {
                                                     Icon(
                                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                                         contentDescription = dest.label
                                                     )
                                                 },
-                                                label = { Text(dest.label, maxLines = 1) },
+                                                label = {
+                                                    Text(
+                                                        dest.label,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
                                                 modifier = Modifier.testTag("nav_${dest.tab.name.lowercase()}")
                                             )
                                         }
@@ -275,17 +378,17 @@ private fun FileMasterRoot(
                                     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                                         Spacer(Modifier.weight(1f))
                                         navItems.forEach { dest ->
-                                            val selected = currentTab == dest.tab
+                                            val selected = primaryTab == dest.tab
                                             NavigationRailItem(
                                                 selected = selected,
-                                                onClick = { currentTab = dest.tab },
+                                                onClick = { primaryTab = dest.tab },
                                                 icon = {
                                                     Icon(
                                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                                         contentDescription = dest.label
                                                     )
                                                 },
-                                                label = { Text(dest.label) }
+                                                label = { Text(dest.label, maxLines = 1) }
                                             )
                                         }
                                         Spacer(Modifier.weight(1f))
@@ -293,17 +396,19 @@ private fun FileMasterRoot(
                                 }
 
                                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                    when (currentTab) {
-                                        MainTab.HOME -> DashboardScreen(
+                                    when (primaryTab) {
+                                        PrimaryTab.DASHBOARD -> DashboardScreen(
                                             state = dashboard,
                                             favorites = favorites,
+                                            mountedVolumes = explorer.mountedVolumes,
                                             onToggleLanguage = { mainVm.toggleLanguage() },
                                             onRescanMedia = { mainVm.rescanMedia(strings.rescanDone) },
                                             onOpenSearch = {
-                                                currentTab = MainTab.FILES
+                                                primaryTab = PrimaryTab.EXPLORER
                                                 mainVm.startSearch()
                                             },
-                                            onOpenSettings = { showSettings = true },
+                                            onOpenSettings = { primaryTab = PrimaryTab.SETTINGS },
+                                            onOpenModule = { navigateToModule(it) },
                                             onRequestPermissions = {
                                                 if (!dashboard.permissionStatus.hasMediaAccess) {
                                                     requestMediaAndRefresh()
@@ -314,15 +419,15 @@ private fun FileMasterRoot(
                                             onPickSafFolder = { safTreeLauncher.launch(null) },
                                             onCategoryClick = { cat ->
                                                 mainVm.openCategory(cat)
-                                                currentTab = MainTab.FILES
+                                                primaryTab = PrimaryTab.EXPLORER
                                             },
                                             onFavoriteClick = { fav ->
                                                 if (fav.isSaf && fav.safTreeUri != null) {
                                                     mainVm.openSafRoot(fav.safTreeUri, fav.contentUri ?: fav.path, fav.name)
-                                                    currentTab = MainTab.FILES
+                                                    primaryTab = PrimaryTab.EXPLORER
                                                 } else if (fav.isDirectory) {
                                                     mainVm.openDirectory(fav.path)
-                                                    currentTab = MainTab.FILES
+                                                    primaryTab = PrimaryTab.EXPLORER
                                                 } else {
                                                     val item = FileItem(
                                                         id = fav.path,
@@ -341,19 +446,22 @@ private fun FileMasterRoot(
                                             onFileClick = { file ->
                                                 if (file.isDirectory) {
                                                     mainVm.openDirectory(file.path)
-                                                    currentTab = MainTab.FILES
+                                                    primaryTab = PrimaryTab.EXPLORER
                                                 } else {
                                                     mainVm.onItemOpened(file)
                                                 }
                                             },
-                                            onOpenAnalyzer = { currentTab = MainTab.ANALYZER },
                                             onOpenSafRoot = { treeUri, name ->
                                                 mainVm.openSafRoot(treeUri, null, name)
-                                                currentTab = MainTab.FILES
+                                                primaryTab = PrimaryTab.EXPLORER
+                                            },
+                                            onOpenVolumePath = { path ->
+                                                mainVm.openDirectory(path)
+                                                primaryTab = PrimaryTab.EXPLORER
                                             }
                                         )
 
-                                        MainTab.FILES -> ExplorerScreen(
+                                        PrimaryTab.EXPLORER -> ExplorerScreen(
                                             state = explorer,
                                             permissionStatus = dashboard.permissionStatus,
                                             onRequestMedia = requestMediaAndRefresh,
@@ -361,7 +469,7 @@ private fun FileMasterRoot(
                                             onChangeFilter = { mainVm.setExplorerFilter(it) },
                                             onNavigateBack = {
                                                 val handled = mainVm.navigateUpExplorer()
-                                                if (!handled) currentTab = MainTab.HOME
+                                                if (!handled) primaryTab = PrimaryTab.DASHBOARD
                                                 true
                                             },
                                             onOpenDirectory = { mainVm.openDirectory(it) },
@@ -402,50 +510,133 @@ private fun FileMasterRoot(
                                             onShowChecksum = { item ->
                                                 showChecksumDialog = true
                                                 toolsVm.calculateChecksums(item)
+                                            },
+                                            onToggleDualPane = { mainVm.toggleDualPane() },
+                                            onOpenDualPaneDir = { mainVm.openDualPaneDirectory(it) },
+                                            onTransferToDualPane = { items, isMove ->
+                                                mainVm.transferToDualPane(items, isMove, strings.operationSuccess, strings.operationFailed)
+                                            },
+                                            onCompareFiles = { left, right -> mainVm.compareTwoFiles(left, right) },
+                                            onDismissDiff = { mainVm.clearFileDiff() },
+                                            onRequestSaf = { safTreeLauncher.launch(null) },
+                                            onOpenInApkInspector = { apkItem ->
+                                                studioVm.inspectApkDeep(apkItem.path) { ok ->
+                                                    if (!ok) mainVm.emitToast(strings.operationFailed)
+                                                }
+                                                devTab = DevStudioTab.APK_INSPECTOR
+                                                primaryTab = PrimaryTab.DEV_STUDIO
+                                            },
+                                            onOpenInCodeStudio = { textItem ->
+                                                studioVm.openStorageFileInStudio(textItem)
+                                                devTab = DevStudioTab.SOURCE_STUDIO
+                                                primaryTab = PrimaryTab.DEV_STUDIO
+                                            },
+                                            onOpenInArchiveManager = { zipItem ->
+                                                studioVm.inspectArchiveDeep(zipItem.path)
+                                                toolkitTab = ToolkitTab.ARCHIVE
+                                                primaryTab = PrimaryTab.TOOLKIT
+                                            },
+                                            onShareViaLanTransfer = { files ->
+                                                if (files.isNotEmpty()) {
+                                                    pendingTransferFiles = files
+                                                    toolkitTab = ToolkitTab.TRANSFER
+                                                    primaryTab = PrimaryTab.TOOLKIT
+                                                }
                                             }
                                         )
 
-                                        MainTab.ANALYZER -> AnalyzerScreen(
+                                        PrimaryTab.DEV_STUDIO -> DevStudioContainerScreen(
+                                            activeTab = devTab,
+                                            onSelectTab = { devTab = it },
+                                            state = devState,
+                                            onLoadApps = { studioVm.loadApps(it) },
+                                            onUpdateAppSearch = { studioVm.updateAppSearch(it) },
+                                            onSelectApp = { studioVm.selectApp(it) },
+                                            onLaunchApp = { pkg ->
+                                                if (!studioVm.launchApp(pkg)) mainVm.emitToast(strings.operationFailed)
+                                            },
+                                            onOpenAppSettings = { studioVm.openAppSystemSettings(it) },
+                                            onExportAppApk = { appItem ->
+                                                studioVm.exportAppApk(appItem) { res ->
+                                                    mainVm.emitToast(if (res.isSuccess) strings.operationSuccess else strings.operationFailed)
+                                                }
+                                            },
+                                            onShareAppApk = { appItem ->
+                                                if (!studioVm.shareAppApk(appItem)) mainVm.emitToast(strings.operationFailed)
+                                            },
+                                            onCompareApps = { studioVm.markAppForCompare(it) },
+                                            onClearAppComparison = { studioVm.clearAppComparison() },
+                                            onInspectApkPath = { path ->
+                                                studioVm.inspectApkDeep(path) { ok ->
+                                                    if (!ok) mainVm.emitToast(strings.operationFailed)
+                                                }
+                                            },
+                                            onPickApkFromStorage = {
+                                                apkPickerLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+                                            },
+                                            onUpdateDexSearch = { studioVm.updateDexSearch(it) },
+                                            onExportApkContents = { path, appName ->
+                                                studioVm.exportApkContents(path, appName) { res ->
+                                                    mainVm.emitToast(
+                                                        if (res.isSuccess) "${res.getOrDefault(0)} ${strings.operationSuccess}"
+                                                        else strings.operationFailed
+                                                    )
+                                                }
+                                            },
+                                            onCompareApk = {
+                                                devState.apkAnalysis?.let { studioVm.markApkForCompare(it) }
+                                            },
+                                            onClearApkComparison = { studioVm.clearApkComparison() },
+                                            onOpenClassInStudio = { cls, lang -> studioVm.openDexClassInStudio(cls, lang) },
+                                            onOpenApkEntryInStudio = { entry -> studioVm.openApkEntryInStudio(entry) },
+                                            onOpenManifestInStudio = {
+                                                devState.apkAnalysis?.let { studioVm.inspectApkDeep(it.apkPath) }
+                                            },
+                                            onUpdateCodeSearch = { studioVm.updateCodeSearch(it) },
+                                            onUpdateCodeReplace = { studioVm.updateCodeReplace(it) },
+                                            onUpdateEditableCode = { studioVm.updateEditableCode(it) },
+                                            onApplyFindReplace = { studioVm.applyFindReplaceInCode() },
+                                            onSaveEditableCode = {
+                                                studioVm.saveEditableCode { ok ->
+                                                    mainVm.emitToast(if (ok) strings.operationSuccess else strings.operationFailed)
+                                                }
+                                            },
+                                            onExportCode = {
+                                                studioVm.exportCurrentCodeToDownloads { res ->
+                                                    mainVm.emitToast(if (res.isSuccess) strings.operationSuccess else strings.operationFailed)
+                                                }
+                                            },
+                                            onToast = { mainVm.emitToast(it) }
+                                        )
+
+                                        PrimaryTab.TOOLKIT -> ToolkitContainerScreen(
+                                            activeTab = toolkitTab,
+                                            onSelectTab = { toolkitTab = it },
+                                            toolSubScreen = toolSubScreen,
+                                            onSelectToolSubScreen = { toolSubScreen = it },
+                                            prefs = prefs,
                                             overview = dashboard.storageOverview,
                                             toolsState = toolsState,
-                                            onAnalyze = { toolsVm.analyzeStorage() },
-                                            onCancelScan = { toolsVm.cancelActiveScan() },
-                                            onOpenCategory = { cat ->
-                                                mainVm.openCategory(cat)
-                                                currentTab = MainTab.FILES
-                                            },
-                                            onOpenFolder = { path ->
-                                                mainVm.openDirectory(path)
-                                                currentTab = MainTab.FILES
-                                            },
-                                            onOpenFile = { mainVm.onItemOpened(it) },
-                                            onOpenDuplicates = {
-                                                toolSubScreen = ToolSubScreen.DUPLICATES
-                                                currentTab = MainTab.TOOLS
-                                            },
-                                            onOpenLargeFiles = {
-                                                toolSubScreen = ToolSubScreen.LARGE_FILES
-                                                currentTab = MainTab.TOOLS
-                                            },
-                                            onOpenEmptyFolders = {
-                                                toolSubScreen = ToolSubScreen.EMPTY_FOLDERS
-                                                currentTab = MainTab.TOOLS
-                                            },
-                                            onOpenRecycleBin = {
-                                                toolSubScreen = ToolSubScreen.RECYCLE_BIN
-                                                currentTab = MainTab.TOOLS
-                                            }
-                                        )
-
-                                        MainTab.TOOLS -> ToolsScreen(
-                                            activeSubScreen = toolSubScreen,
-                                            onSelectSubScreen = { toolSubScreen = it },
-                                            prefs = prefs,
-                                            toolsState = toolsState,
+                                            extraState = extraState,
                                             recycleBinItems = recycleBin,
                                             vaultItems = vaultItems,
                                             favorites = favorites,
                                             safRoots = safRoots,
+                                            transferSession = transferSession,
+                                            transferPeers = transferPeers,
+                                            transferHistory = transferHistory,
+                                            pendingTransferFiles = pendingTransferFiles,
+                                            onAnalyzeStorage = { toolsVm.analyzeStorage() },
+                                            onCancelScan = { toolsVm.cancelActiveScan() },
+                                            onOpenCategory = { cat ->
+                                                mainVm.openCategory(cat)
+                                                primaryTab = PrimaryTab.EXPLORER
+                                            },
+                                            onOpenFolder = { path ->
+                                                mainVm.openDirectory(path)
+                                                primaryTab = PrimaryTab.EXPLORER
+                                            },
+                                            onOpenFile = { mainVm.onItemOpened(it) },
                                             onScanDuplicates = { toolsVm.scanDuplicates() },
                                             onDeleteDuplicate = { file ->
                                                 toolsVm.deleteDuplicateFile(file) { ok ->
@@ -481,6 +672,11 @@ private fun FileMasterRoot(
                                             },
                                             onSetVaultPin = { pin -> toolsVm.setVaultPin(pin) {} },
                                             onUnlockVault = { pin -> toolsVm.tryUnlockVault(pin, prefs) },
+                                            onUnlockWithBiometric = { toolsVm.unlockWithBiometric() },
+                                            onRecoverVaultPin = { code, newPin, cb ->
+                                                toolsVm.tryRecoverVaultPin(code, newPin, prefs, cb)
+                                            },
+                                            onDismissRecoveryBanner = { toolsVm.clearRecoveryBanner() },
                                             onLockVault = { toolsVm.lockVault() },
                                             onRestoreVault = { entity ->
                                                 toolsVm.restoreFromVault(entity) { ok ->
@@ -492,27 +688,74 @@ private fun FileMasterRoot(
                                                     mainVm.emitToast(if (ok) strings.operationSuccess else strings.operationFailed)
                                                 }
                                             },
-                                            onOpenCategory = { cat ->
-                                                mainVm.openCategory(cat)
-                                                currentTab = MainTab.FILES
-                                            },
-                                            onOpenFile = { mainVm.onItemOpened(it) },
                                             onOpenFavorite = { fav ->
                                                 if (fav.isSaf && fav.safTreeUri != null) {
                                                     mainVm.openSafRoot(fav.safTreeUri, fav.contentUri ?: fav.path, fav.name)
-                                                    currentTab = MainTab.FILES
+                                                    primaryTab = PrimaryTab.EXPLORER
                                                 } else if (fav.isDirectory) {
                                                     mainVm.openDirectory(fav.path)
-                                                    currentTab = MainTab.FILES
+                                                    primaryTab = PrimaryTab.EXPLORER
                                                 }
                                             },
                                             onPickSafFolder = { safTreeLauncher.launch(null) },
                                             onOpenSafRoot = { root ->
                                                 mainVm.openSafRoot(root.treeUri, null, root.displayName)
-                                                currentTab = MainTab.FILES
+                                                primaryTab = PrimaryTab.EXPLORER
                                             },
                                             onRemoveSafRoot = { mainVm.removeSafRoot(it) },
+                                            onPickArchive = {
+                                                archivePickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                                            },
+                                            onInspectArchive = { p, pwd -> studioVm.inspectArchiveDeep(p, pwd) },
+                                            onExtractArchive = { archivePath, pwd ->
+                                                val dest = File(
+                                                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                                                    "FileMaster_Extracted"
+                                                ).apply { mkdirs() }.absolutePath
+                                                studioVm.extractProtectedArchive(archivePath, dest, pwd) { res ->
+                                                    mainVm.emitToast(if (res.isSuccess) strings.zipExtracted else strings.operationFailed)
+                                                }
+                                            },
+                                            onStartLanServer = { files ->
+                                                studioVm.startLanServer(prefs.transferPort, prefs.transferRequirePin, files) { err ->
+                                                    mainVm.emitToast(err)
+                                                }
+                                            },
+                                            onStopLanServer = { studioVm.stopLanServer() },
+                                            onScanPeers = { studioVm.startPeerDiscovery() },
+                                            onDownloadFromUrl = { url ->
+                                                studioVm.downloadFromPeerUrl(url) { res ->
+                                                    mainVm.emitToast(if (res.isSuccess) strings.operationSuccess else strings.operationFailed)
+                                                }
+                                            },
+                                            onClearTransferHistory = { studioVm.clearTransferHistory() },
+                                            onRunSecurityAudit = { studioVm.runSecurityAudit(vaultItems.size) },
                                             onToast = { mainVm.emitToast(it) }
+                                        )
+
+                                        PrimaryTab.SETTINGS -> SettingsScreen(
+                                            prefs = prefs,
+                                            permissionStatus = dashboard.permissionStatus,
+                                            cacheSizeBytes = toolsState.cacheSizeBytes,
+                                            showBackButton = false,
+                                            onBack = { primaryTab = PrimaryTab.DASHBOARD },
+                                            onSetLanguage = { mainVm.setLanguage(it) },
+                                            onSetTheme = { mainVm.setThemeMode(it) },
+                                            onSetViewMode = { mainVm.setViewMode(it) },
+                                            onSetSortField = { mainVm.setSort(it, prefs.sortAscending) },
+                                            onSetShowHidden = { mainVm.setShowHidden(it) },
+                                            onRequestMediaPermissions = requestMediaAndRefresh,
+                                            onOpenAllFilesAccess = openAllFilesSettings,
+                                            onPickSafFolder = { safTreeLauncher.launch(null) },
+                                            onRescanMedia = { mainVm.rescanMedia(strings.rescanDone) },
+                                            onClearCache = {
+                                                toolsVm.clearCache { mainVm.emitToast(strings.cacheCleared) }
+                                            },
+                                            onSetBiometricEnabled = { studioVm.setBiometricEnabled(it) },
+                                            onSetTransferSettings = { port, reqPin ->
+                                                studioVm.setTransferSettings(port, reqPin)
+                                                mainVm.emitToast(strings.operationSuccess)
+                                            }
                                         )
                                     }
                                 }
@@ -537,8 +780,32 @@ private fun FileMasterRoot(
     }
 }
 
+private suspend fun copyUriToCache(
+    context: Context,
+    uri: Uri,
+    folder: String,
+    fallbackName: String
+): File? = withContext(Dispatchers.IO) {
+    runCatching {
+        val dir = File(context.cacheDir, folder).apply { mkdirs() }
+        var name = fallbackName
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val col = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (col >= 0 && !c.isNull(col)) name = c.getString(col)
+            }
+        }
+        val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dest = File(dir, safeName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        } ?: return@withContext null
+        dest
+    }.getOrNull()
+}
+
 private data class NavDestination(
-    val tab: MainTab,
+    val tab: PrimaryTab,
     val label: String,
     val unselectedIcon: ImageVector,
     val selectedIcon: ImageVector

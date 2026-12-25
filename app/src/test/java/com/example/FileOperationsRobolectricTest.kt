@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FileMasterDatabase
 import com.example.data.local.PreferencesManager
+import com.example.data.service.ArchiveManagerService
 import com.example.data.service.FileAnalyzerService
+import com.example.data.service.FileDiffService
 import com.example.data.service.FileOperationsService
+import com.example.data.service.LanTransferService
 import com.example.domain.model.BatchRenameConfig
 import com.example.domain.model.FileItem
 import kotlinx.coroutines.test.runTest
@@ -151,14 +154,74 @@ class FileOperationsRobolectricTest {
     }
 
     @Test
-    fun preferencesManager_verifiesSaltedPin() = runTest {
+    fun preferencesManager_verifiesSaltedPinAndRecoveryCode() = runTest {
         val pm = PreferencesManager(context)
-        pm.setVaultPin("1234")
+        val recovery = pm.setVaultPin("1234")
+        assertTrue(recovery.contains("-"))
         val fieldHash = java.security.MessageDigest.getInstance("SHA-256")
             .digest("testSalt:1234".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         assertTrue(pm.verifyPin("1234", fieldHash, "testSalt"))
         assertFalse(pm.verifyPin("0000", fieldHash, "testSalt"))
+        val recHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("testSalt:${recovery.uppercase()}".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        assertTrue(pm.verifyRecoveryCode(recovery.lowercase(), recHash, "testSalt"))
+        assertFalse(pm.verifyRecoveryCode("INVALID-CODE", recHash, "testSalt"))
+    }
+
+    @Test
+    fun zip4jEncryptedArchive_createInspectExtractAndZipSlip() = runTest {
+        val arch = ArchiveManagerService(context)
+        val srcDir = tempFolder.newFolder("enc_src")
+        val f = File(srcDir, "secret.txt").apply { writeText("EncryptedUltimateData") }
+        val outDir = tempFolder.newFolder("enc_out")
+
+        val created = arch.createZipArchive(listOf(fileToItem(f)), outDir.absolutePath, "locked.zip", "pass99")
+        assertTrue(created.isSuccess)
+        val zipPath = created.getOrThrow()
+
+        val inspected = arch.inspectArchive(zipPath, "pass99").getOrThrow()
+        assertTrue(inspected.isEncrypted)
+        assertTrue(inspected.isIntegrityValid)
+        assertEquals(1, inspected.entryCount)
+
+        val extractParent = tempFolder.newFolder("enc_extract")
+        val extracted = arch.extractArchive(zipPath, extractParent.absolutePath, "pass99")
+        assertTrue(extracted.isSuccess)
+        val outFile = File(extracted.getOrThrow(), "secret.txt")
+        assertEquals("EncryptedUltimateData", outFile.readText())
+
+        // Verify Zip4j extraction blocks Zip-Slip
+        val evilZip = File(outDir, "slip.zip")
+        ZipOutputStream(FileOutputStream(evilZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("../../pwn.txt"))
+            zos.write("bad".toByteArray())
+            zos.closeEntry()
+        }
+        val slipRes = arch.extractArchive(evilZip.absolutePath, extractParent.absolutePath, null)
+        assertTrue(slipRes.isFailure)
+    }
+
+    @Test
+    fun fileDiffService_comparesTextLinesAndChecksums() = runTest {
+        val diffService = FileDiffService(context)
+        val dir = tempFolder.newFolder("diff_dir")
+        val f1 = File(dir, "a.txt").apply { writeText("line1\nline2\nline3") }
+        val f2 = File(dir, "b.txt").apply { writeText("line1\nchanged\nline3") }
+        val res = diffService.compareFiles(fileToItem(f1), fileToItem(f2)).getOrThrow()
+        assertFalse(res.identicalBytes)
+        assertFalse(res.isBinary)
+        assertEquals(3, res.diffLines.size)
+        assertTrue(res.diffLines[1].isChanged)
+    }
+
+    @Test
+    fun lanTransferService_generatesQrBitmap() {
+        val lan = LanTransferService(context, db.transferHistoryDao())
+        val bmp = lan.generateQrBitmap("http://192.168.1.5:8787/?token=123456", 200)
+        assertNotNull(bmp)
+        assertEquals(200, bmp!!.width)
     }
 
     private fun fileToItem(f: File): FileItem = FileItem(

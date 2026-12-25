@@ -786,6 +786,32 @@ class StorageAccessService(private val context: Context) {
         )
     }
 
+    fun discoverMountedVolumes(): List<com.example.domain.model.MountedVolumeInfo> {
+        val mgr = context.getSystemService(Context.STORAGE_SERVICE) as? android.os.storage.StorageManager
+            ?: return emptyList()
+        return mgr.storageVolumes.mapNotNull { vol ->
+            val dir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                vol.directory
+            } else {
+                null
+            }
+            val label = vol.getDescription(context).ifBlank { if (vol.isRemovable) "Removable Drive" else "Internal" }
+            val path = dir?.absolutePath
+            val stat = path?.let { runCatching { StatFs(it) }.getOrNull() }
+            val lower = label.lowercase(Locale.ROOT) + " " + (path?.lowercase(Locale.ROOT) ?: "")
+            val isUsb = vol.isRemovable && (lower.contains("usb") || lower.contains("otg"))
+            com.example.domain.model.MountedVolumeInfo(
+                id = vol.uuid ?: label,
+                label = label,
+                path = path,
+                isRemovable = vol.isRemovable,
+                isUsbOtg = isUsb,
+                totalBytes = stat?.totalBytes ?: 0L,
+                freeBytes = stat?.availableBytes ?: 0L
+            )
+        }
+    }
+
     private fun walkLimited(
         root: File,
         maxDepth: Int,

@@ -20,11 +20,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
 
       - name: Set up Android SDK
@@ -32,18 +32,19 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Accept Android SDK licenses and install API 37
+      - name: Install Android API 37 platform and build-tools
         shell: bash
         run: |
           set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           yes | sdkmanager --licenses >/dev/null || true
-          if sdkmanager "platforms;android-37.0"; then
-            echo "Installed platforms;android-37.0"
-          elif sdkmanager "platforms;android-37"; then
-            echo "Installed platforms;android-37"
-          else
-            echo "API 37 package not pre-installed via sdkmanager; Gradle will resolve during build."
+          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37" || true
+          sdkmanager "build-tools;37.0.0" || true
+          if [ -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -e "$SDK_DIR/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_DIR/platforms/android-37"
           fi
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools" || true
 
       - name: Prepare debug.keystore
         shell: bash
@@ -55,7 +56,7 @@ jobs:
             echo "Decoding debug.keystore from debug.keystore.base64..."
             tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
           else
-            echo "Generating a standard Android debug.keystore..."
+            echo "Generating standard Android debug.keystore..."
             keytool -genkeypair \
               -keystore debug.keystore \
               -storepass android \
@@ -68,12 +69,15 @@ jobs:
           fi
           ls -lh debug.keystore
 
-      - name: Check Gradle wrapper availability
+      - name: Prepare Gradle wrapper
         id: check_wrapper
         shell: bash
         run: |
-          if [ -f "gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+          if [ -f "gradlew" ]; then
+            sed -i 's/\r$//' gradlew
             chmod +x gradlew
+          fi
+          if [ -f "gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
             echo "has_wrapper=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_wrapper=false" >> "$GITHUB_OUTPUT"
@@ -88,12 +92,41 @@ jobs:
       - name: Build Debug APK
         shell: bash
         run: |
-          set -euo pipefail
+          set -o pipefail
+          GRADLE_ARGS=(
+            ":app:assembleDebug"
+            "--no-daemon"
+            "--no-configuration-cache"
+            "--stacktrace"
+            "--console=plain"
+            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            "-Dorg.gradle.workers.max=2"
+          )
           if [ "${{ steps.check_wrapper.outputs.has_wrapper }}" = "true" ]; then
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee build.log
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle "${GRADLE_ARGS[@]}" 2>&1 | tee build.log
           fi
+
+      - name: Report build failure summary
+        if: failure()
+        shell: bash
+        run: |
+          echo "### Build Debug APK Failed" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f build.log ]; then
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify APK output
         shell: bash

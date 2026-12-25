@@ -1,6 +1,6 @@
 {
   "name": "FileMaster Pro",
-  "description": "Fast, bilingual (Bangla & English) native Android File Manager with MediaStore, SAF, optional All Files access, storage analyzer, recycle bin, duplicate finder, ZIP tools, APK viewer, media/PDF previewers, and PIN-locked vault.",
+  "description": "FILEMASTER PRO ULTIMATE — Native Android File Manager & Developer Toolkit with Dual-Pane Explorer, APK Inspector, Smali & Reconstructed Source Code Studio, App Manager, Zip4j Archive Manager, Offline LAN/QR Transfer, and Keystore AES-256 Encrypted Vault.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

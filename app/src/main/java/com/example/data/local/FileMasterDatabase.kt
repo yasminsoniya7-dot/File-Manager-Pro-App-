@@ -12,9 +12,10 @@ import androidx.room.RoomDatabase
         RecycleBinEntity::class,
         FileTagEntity::class,
         VaultItemEntity::class,
-        SafRootEntity::class
+        SafRootEntity::class,
+        TransferHistoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class FileMasterDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class FileMasterDatabase : RoomDatabase() {
     abstract fun fileTagDao(): FileTagDao
     abstract fun vaultDao(): VaultDao
     abstract fun safRootDao(): SafRootDao
+    abstract fun transferHistoryDao(): TransferHistoryDao
 
     companion object {
         @Volatile
