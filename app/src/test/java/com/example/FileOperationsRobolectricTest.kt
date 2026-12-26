@@ -57,8 +57,8 @@ class FileOperationsRobolectricTest {
     }
 
     @Test
-    fun appName_matchesFileMasterPro() {
-        assertEquals("FileMaster Pro", context.getString(R.string.app_name))
+    fun appName_matchesFileManagerPro() {
+        assertEquals("File Manager Pro", context.getString(R.string.app_name))
     }
 
     @Test

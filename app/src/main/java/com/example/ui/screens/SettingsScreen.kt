@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import com.example.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -305,7 +306,7 @@ fun SettingsScreen(
                 SettingsGroupCard(title = strings.sectionAbout, icon = Icons.Outlined.Info) {
                     AboutLine(strings.appName, strings.developerInfo)
                     Spacer(Modifier.height(6.dp))
-                    AboutLine(strings.appVersion, "2.0-ultimate")
+                    AboutLine(strings.appVersion, BuildConfig.VERSION_NAME)
                     Spacer(Modifier.height(6.dp))
                     AboutLine(strings.packageNameLabel, "com.soniyastudio.filemanager")
                 }

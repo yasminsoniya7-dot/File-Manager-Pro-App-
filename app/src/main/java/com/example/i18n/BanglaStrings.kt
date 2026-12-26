@@ -5,7 +5,7 @@ import com.example.domain.model.AppLanguage
 val BanglaStrings = AppStrings(
     core = CoreStrings(
         language = AppLanguage.BN,
-        appName = "FileMaster Pro",
+        appName = "File Manager Pro",
         appTagline = "দ্রুত ও নিরাপদ ফাইল ম্যানেজার",
         langSwitchLabel = "EN",
         navHome = "হোম",
@@ -249,7 +249,7 @@ val BanglaStrings = AppStrings(
         noSafRoots = "এখনও কোনো SAF ফোল্ডার যুক্ত করা হয়নি"
     ),
     onboarding = OnboardingStrings(
-        onboardingTitle = "FileMaster Pro-তে স্বাগতম",
+        onboardingTitle = "File Manager Pro-তে স্বাগতম",
         onboardingSubtitle = "সত্যিকারের নেটিভ গতিতে আপনার ফাইল, ছবি, ডকুমেন্ট ও স্টোরেজ পরিচালনা করুন।",
         skipForNow = "এখন বাদ দিন",
         continueBtn = "শুরু করুন",

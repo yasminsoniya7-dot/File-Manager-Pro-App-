@@ -390,11 +390,11 @@ class LanTransferService(
         }.joinToString("")
         return """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>FileMaster Pro LAN Transfer</title>
+            <title>File Manager Pro LAN Transfer</title>
             <style>body{font-family:sans-serif;background:#101827;color:#f4f7fb;padding:20px;max-width:640px;margin:auto}
             .card{background:#1e293b;padding:16px;border-radius:14px;margin-bottom:16px}
             a{color:#18C8D8;font-weight:bold;text-decoration:none}li{margin:10px 0}</style></head>
-            <body><h2>FILEMASTER PRO — Local LAN Transfer</h2>
+            <body><h2>FILE MANAGER PRO — Local LAN Transfer</h2>
             <div class="card"><h3>Approved Shared Files (${approvedFiles.size})</h3><ul>$rows</ul></div>
             <div class="card"><h3>Send File to Device</h3>
             <input type="file" id="f"><button onclick="up()">Upload</button><p id="st"></p></div>

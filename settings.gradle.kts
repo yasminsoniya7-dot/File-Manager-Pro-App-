@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FileMaster Pro"
+rootProject.name = "File Manager Pro"
 
 include(":app")

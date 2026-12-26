@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build-debug-apk:
-    name: Build FileMaster Pro Debug APK
+    name: Build File Manager Pro Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -138,7 +138,7 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FileMasterPro-Debug-APK
+          name: FileManagerPro-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

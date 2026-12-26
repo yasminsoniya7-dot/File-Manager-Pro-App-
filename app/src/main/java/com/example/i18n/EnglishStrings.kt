@@ -5,7 +5,7 @@ import com.example.domain.model.AppLanguage
 val EnglishStrings = AppStrings(
     core = CoreStrings(
         language = AppLanguage.EN,
-        appName = "FileMaster Pro",
+        appName = "File Manager Pro",
         appTagline = "Fast & Secure File Manager",
         langSwitchLabel = "বাং",
         navHome = "Home",
@@ -249,7 +249,7 @@ val EnglishStrings = AppStrings(
         noSafRoots = "No SAF folders connected yet"
     ),
     onboarding = OnboardingStrings(
-        onboardingTitle = "Welcome to FileMaster Pro",
+        onboardingTitle = "Welcome to File Manager Pro",
         onboardingSubtitle = "Manage your files, media, documents, and storage with true native speed.",
         skipForNow = "Skip for now",
         continueBtn = "Get Started",

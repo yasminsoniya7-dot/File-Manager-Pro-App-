@@ -1,6 +1,6 @@
 {
-  "name": "FileMaster Pro",
-  "description": "FILEMASTER PRO ULTIMATE — Native Android File Manager & Developer Toolkit with Dual-Pane Explorer, APK Inspector, Smali & Reconstructed Source Code Studio, App Manager, Zip4j Archive Manager, Offline LAN/QR Transfer, and Keystore AES-256 Encrypted Vault.",
+  "name": "File Manager Pro",
+  "description": "File Manager Pro — Native Android File Manager & Developer Toolkit with Dual-Pane Explorer, APK Inspector, Smali & Reconstructed Source Code Studio, App Manager, Zip4j Archive Manager, Offline LAN/QR Transfer, and Keystore AES-256 Encrypted Vault.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
